@@ -46,7 +46,7 @@ inline bool sameMove(const Move& a, const Move& b) {
 // position; 256 keeps headroom for pseudo-legal generation (which can
 // include a handful of king-safety-violating moves beyond that count).
 // Capacity is trusted, not runtime-checked (verified via perft under ASan
-// instead — see benchmark_baseline.md).
+// instead — see docs/benchmark_baseline.md).
 class MoveList {
 public:
     static constexpr int kCapacity = 256;
