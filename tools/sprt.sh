@@ -41,6 +41,14 @@ if [ ! -x "$FASTCHESS" ]; then
     exit 1
 fi
 
+# The engine only prints an "info string" for a network file it cannot open and then plays the built-in net: stop here.
+for opt in ${NEW_OPTIONS:-} ${BASE_OPTIONS:-}; do
+    case "$opt" in
+        option.EvalFile=none | "option.EvalFile=<default>") ;;
+        option.EvalFile=*) [ -f "${opt#*=}" ] || { echo "network file not found: ${opt#*=}" >&2; exit 1; } ;;
+    esac
+done
+
 build_ref() { # $1=ref $2=name(new|base) $3=extra cmake arguments
     local ref="$1" name="$2" extra="${3:-}"
     git -C "$REPO" worktree prune # a run killed while building leaves a record that makes the next `worktree add` fail
