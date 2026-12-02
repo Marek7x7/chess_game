@@ -5,8 +5,10 @@ with quiescence search, a lock-free shared transposition table, Lazy SMP threads
 fallback), a small opening book, a UCI mode and a mouse-driven GUI (human vs computer, bot vs bot).
 
 Strength is measured, not claimed: every kept change has an SPRT row in [STRENGTH_LOG.md](STRENGTH_LOG.md),
-and the last absolute estimate is in the same file: about 3090 on the CCRL 40/4 scale against Stockfish
-`UCI_Elo` (2026-10-22, one thread, 60+0.6, so the GUI and multi-thread UCI play are stronger still).
+and the last absolute estimate against Stockfish `UCI_Elo` is in the same file: about 3166 on the CCRL 40/4 scale
+(2026-11-05, one thread, 60+0.6, +/- about 25, so the GUI and multi-thread UCI play are stronger still). Nets since then
+were measured only by self-play SPRT and a handicap anchor (`tools/anchor_handicap.sh`, full-strength Stockfish on a fraction of
+the clock), so that figure predates them.
 
 ## Build
 
@@ -50,12 +52,14 @@ Extra targets that are not built by default: `chess_spsa` (search constants expo
 |---|---|
 | `chess` | the GUI |
 | `chess --uci` | UCI engine on stdin/stdout |
-| `chess --bench [depth]`, `--perft-suite [depth]`, `--verify-eval [depth]` | benchmark and correctness checks |
+| `chess --bench [depth]` (default 6), `--perft [depth]`, `--perft-suite [depth]`, `--verify-eval [depth]`, `--verify-book` | benchmark and correctness checks |
 | `chess --replay <pgn> [white\|black\|both]` | re-search the positions of a game |
 | `chess --selfplay <games> [levelA] [levelB]` | bot matches (`easy`, `medium`, `hard`, `expert`) |
+| `chess --datagen --out <file> [--games N] [--nodes N] [--seed N] [--net <file>]` | self-play training data for the NNUE trainer ([tools/nnue](tools/nnue/README.md)) |
+| `chess --build-book <lines> <out> [min]` | build the generated opening book (`tools/book/extract_lines.py` makes the input) |
 | `chess --version`, `chess --help` | |
 
-UCI options: `Hash` (MB, 1-4096), `Threads`, `OwnBook` (off by default), `Move Overhead`, `Ponder`, `MultiPV`,
+UCI options: `Hash` (MB, 1-4096, default 224), `Threads`, `OwnBook` (off by default), `Move Overhead`, `Ponder`, `MultiPV`,
 `UCI_LimitStrength` with `UCI_Elo` (1500-3100: one thread and a node cap per rating, measured against
 Stockfish's own `UCI_Elo` levels), `SyzygyPath` and `SyzygyProbeDepth` (3-5 piece tables and up, through Fathom;
 `-DCHESS_SYZYGY=OFF` leaves it out), `EvalFile` (a `.nnue` file, `none` for the hand-tuned evaluation,
@@ -73,9 +77,13 @@ Not supported: `mate`.
 | `src/opening_book.cpp`, `book/default.book` | hand-written lines plus a book of 22,000 positions built from three months of Lichess elite games (`tools/book/`, public Lichess data, CC0); `-DCHESS_BOOK=OFF` leaves the generated part out |
 | `src/nnue.cpp`, `nnue/default.nnue` | the network evaluation and the net compiled into the executable (`-DCHESS_NNUE=OFF` leaves it out) |
 | `src/uci.cpp`, `src/gui.cpp`, `src/match.cpp` | UCI driver, SDL2 GUI, bot matches |
+| `src/datagen.cpp`, `src/pgn.cpp`, `src/syzygy.cpp` | NNUE training-data generator, PGN reading and writing, Syzygy glue |
 | `include/tune.hpp`, `include/search_params.hpp` | tunable evaluation weights and search constants |
 | `third_party/fathom/` | Fathom (MIT), the Syzygy tablebase probing code, behind `src/syzygy.cpp` |
-| `tools/anchor.sh`, `tools/calibrate_elo.sh` | rating against Stockfish's `UCI_Elo` levels; the node caps behind `UCI_Elo` |
+| `tools/anchor.sh`, `tools/anchor_handicap.sh`, `tools/calibrate_elo.sh` | rating against Stockfish's `UCI_Elo` levels, or against full-strength Stockfish on a shorter clock; the node caps behind `UCI_Elo` |
 | `tools/book/`, `tools/syzygy_check.py`, `tools/gui_test/`, `tools/package.sh` | book building, tablebase cross-check against python-chess, the headless GUI driver, release archives |
 | `tools/nnue/` | network trainer, self-play data generator and `auto.sh`, the unattended retraining loop ([README](tools/nnue/README.md)) |
-| `tools/` | SPRT and SPSA drivers, `anchor.sh` (Stockfish gauntlet), the Texel tuner, Stockfish analysis scripts, the UCI suite |
+| `tools/analysis/` | Python scripts that judge engine decisions with Stockfish ([README](tools/analysis/README.md)) |
+| `tools/` | SPRT and SPSA drivers (`sprt.sh`, `spsa.py`), `smoke_test.sh`, `uci_conformance.py` (also a CTest), the Texel tuner (`tune.cpp`) |
+
+Historical node-count and correctness log: [docs/benchmark_baseline.md](docs/benchmark_baseline.md). CI and release builds: `.github/workflows/`.
