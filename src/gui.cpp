@@ -845,7 +845,7 @@ void renderMenuMain(App& app, Button& twoPlayers, Button& vsComputer, Button& cu
     drawButton(r, vsComputer, kButtonBg, kButtonFg, 20);
     drawButton(r, custom, kButtonBg, kButtonFg, 20);
     drawButton(r, botVsBot, kButtonBg, kButtonFg, 20);
-    drawTextCentered(r, kWindowW / 2.0f, static_cast<float>(kWindowH - 34), 14, kHintColor, "FRED MADE BY MAREK");
+    drawTextCentered(r, kWindowW / 2.0f, static_cast<float>(kWindowH - 34), 14, kHintColor, "SOPHIA MADE BY MAREK");
 }
 
 void renderBotSetup(App& app, Button (&levelBtns)[2][4], Button (&gameCountBtns)[4], Button& startBtn,
