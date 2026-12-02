@@ -54,3 +54,9 @@ Makefile
 tools/fastchess-src/
 # SPRT/smoke-test scratch: built comparison binaries, game logs, PGN output.
 .sprt-work/
+
+# Local working files, not part of the repo
+/AWAY.md
+/CLAUDE.md
+/Chess NNUE Blueprint.html
+/config.json
