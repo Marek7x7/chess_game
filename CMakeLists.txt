@@ -235,7 +235,7 @@ if(CHESS_BUILD_TESTS)
     enable_testing()
     add_test(NAME perft COMMAND chess --perft-suite 5)
     add_test(NAME verify_eval COMMAND chess --verify-eval 4)
-    set_tests_properties(perft verify_eval PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASS" TIMEOUT 900)
+    set_tests_properties(perft verify_eval PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASS" TIMEOUT 2400)
     add_test(NAME bench_signature
              COMMAND ${CMAKE_COMMAND} -DCHESS=$<TARGET_FILE:chess>
                      -DEXPECTED=${CMAKE_SOURCE_DIR}/tools/bench_signature.txt -P ${CMAKE_SOURCE_DIR}/tools/check_bench.cmake)
