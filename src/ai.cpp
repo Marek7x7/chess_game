@@ -315,6 +315,11 @@ Pins findPins(const Board& board, Color color) {
     return pins;
 }
 
+// Space: bonus per square in the opponent's half attacked by our pieces.
+// Declared before pieceTerms so it can use them.
+TUNE_INT(kSpaceMg, 3);   // per controlled square, middlegame
+TUNE_INT(kSpaceEg, 1);   // per controlled square, endgame
+
 // Threats, indexed by the type of the attacked enemy piece. A piece attacked by
 // a pawn, or a rook or queen attacked by a minor piece, must move or be lost to
 // an exchange; one attacked and not defended at all can simply be taken. Each
@@ -453,6 +458,23 @@ int pieceTerms(const Board& board, const PawnInfo& pawns, KingAttack (&attacks)[
         eg += sign * threat;
     }
 
+    // Space control: bonus for squares in the opponent's half attacked by our
+    // pieces (and pawns). White's half is ranks 5-8, Black's is ranks 1-4.
+    constexpr uint64_t kWhiteHalf = (kRankMask << 4) | (kRankMask << 5) |
+                                    (kRankMask << 6) | (kRankMask << 7);
+    constexpr uint64_t kBlackHalf = kRankMask | (kRankMask << 1) |
+                                    (kRankMask << 2) | (kRankMask << 3);
+    for (int side = 0; side < 2; side++) {
+        const Color color = side == 0 ? Color::White : Color::Black;
+        const int sign = side == 0 ? 1 : -1;
+        const uint64_t halfMask = side == 0 ? kWhiteHalf : kBlackHalf;
+        uint64_t controlled = attackedBy[side] | pawns.attacks[side];
+        controlled |= bb::kingAttacks[board.kingFile(color) * 8 + board.kingRank(color)];
+        const int spaceSquares = bb::popcount(controlled & halfMask);
+        mg += sign * spaceSquares * kSpaceMg;
+        eg += sign * spaceSquares * kSpaceEg;
+    }
+
     double phase = board.gamePhase();
     return static_cast<int>(mg * phase + eg * (1.0 - phase));
 }
@@ -523,6 +545,63 @@ int kingSafety(const Board& board, const PawnInfo& pawns, const KingAttack (&att
              pawnStormPenalty(board, pawns, Color::Black) - kingShelterPenalty(board, pawns, Color::White) -
              kingAttackPenalty(attacks[0]) - pawnStormPenalty(board, pawns, Color::White);
     return static_cast<int>(mg * board.gamePhase());
+}
+
+// King center distance: a king near the board's center (files d-e, ranks d-e)
+// is exposed to attacks and has fewer escape squares. Penalty per step toward
+// the center, middlegame only (scaled by gamePhase). Color-symmetric: the
+// same distance formula applies to both kings.
+TUNE_ARR(kKingCenterMg, 5, {0, 12, 24, 36, 48}); // index = closeness to center (0 = corner, 4 = center square)
+
+int kingCenterPenalty(const Board& board, Color color) {
+    const int kx = board.kingFile(color), ky = board.kingRank(color);
+    // Distance to the nearest center file (d=3, e=4) and center rank (d=3, e=4).
+    const int dx = std::min(std::abs(kx - 3), std::abs(kx - 4));
+    const int dy = std::min(std::abs(ky - 3), std::abs(ky - 4));
+    const int closeness = 4 - (dx + dy); // 4 = on a center square, 0 = in a corner
+    const int idx = std::min(std::max(closeness, 0), 4);
+    return static_cast<int>(kKingCenterMg[idx] * board.gamePhase());
+}
+
+// Unstoppable passer: a passed pawn with no enemy piece in front of it on its
+// file, and whose enemy king cannot reach the promotion square before it does.
+// Bonus scaled by how far advanced, middlegame and endgame. Color-symmetric.
+TUNE_ARR(kUnstoppablePasserMg, 8, {0, 0, 0, 8, 18, 32, 0, 0});
+TUNE_ARR(kUnstoppablePasserEg, 8, {0, 0, 0, 16, 36, 64, 0, 0});
+
+int unstoppablePassers(const Board& board, const PawnInfo& pawns) {
+    int mg = 0, eg = 0;
+    for (int side = 0; side < 2; side++) {
+        const Color color = side == 0 ? Color::White : Color::Black;
+        const int sign = side == 0 ? 1 : -1;
+        const int dir = side == 0 ? 1 : -1;
+        const int promoteY = side == 0 ? 7 : 0;
+        const int ekx = board.kingFile(opponent(color));
+        const int eky = board.kingRank(opponent(color));
+        uint64_t passers = pawns.passed[side];
+        while (passers) {
+            const int sq = bb::lsb(passers);
+            passers = bb::clearLsb(passers);
+            const int x = sq / 8, y = sq % 8;
+            const int rank = side == 0 ? y : 7 - y;
+            // No enemy piece on the file between this pawn and promotion.
+            bool blocked = false;
+            for (int ty = y + dir; ty != promoteY + dir; ty += dir) {
+                if (!board.at(x, ty).isEmpty()) { blocked = true; break; }
+            }
+            if (blocked) continue;
+            // Steps the pawn needs to promote vs steps the enemy king needs
+            // (Chebyshev distance to the promotion square).
+            const int pawnSteps = side == 0 ? (7 - y) : y;
+            const int enemySteps = std::max(std::abs(ekx - x), std::abs(eky - promoteY));
+            if (enemySteps > pawnSteps) {
+                mg += sign * kUnstoppablePasserMg[rank];
+                eg += sign * kUnstoppablePasserEg[rank];
+            }
+        }
+    }
+    const double phase = board.gamePhase();
+    return static_cast<int>(mg * phase + eg * (1.0 - phase));
 }
 
 // Mating material: enough that the side could checkmate a lone king with its
@@ -728,6 +807,8 @@ int evaluate(const Board& board, Color color) {
     int score = board.rawEval() + static_cast<int>(pawns.mg * phase + pawns.eg * (1.0 - phase)) +
                 pieceTerms(board, pawns, attacks) + kingSafety(board, pawns, attacks) + mopUp(board) +
                 rookBehindPasser(board, pawns) + passerKingDistance(board, pawns) + blockedPassers(board, pawns) +
+                kingCenterPenalty(board, Color::Black) - kingCenterPenalty(board, Color::White) +
+                unstoppablePassers(board, pawns) +
                 (board.sideToMove() == Color::White ? kTempo : -kTempo);
     if (oppositeColouredBishops(board)) {
         score = score * kOppositeBishopsScale / 100;
