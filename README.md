@@ -87,3 +87,7 @@ Not supported: `mate`.
 | `tools/` | SPRT and SPSA drivers (`sprt.sh`, `spsa.py`), `smoke_test.sh`, `uci_conformance.py` (also a CTest), the Texel tuner (`tune.cpp`) |
 
 Historical node-count and correctness log: [docs/benchmark_baseline.md](docs/benchmark_baseline.md). CI and release builds: `.github/workflows/`.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE). `third_party/fathom` is MIT (its own LICENSE).
