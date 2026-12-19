@@ -12,6 +12,16 @@ set -euo pipefail
 SF=${1:?stockfish binary}; ENGINE=${2:?engine binary}; OUT=${3:?output dir}; shift 3
 LEVELS=${*:-2800 3000 3190}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
+# Preflight (as in sprt.sh): a missing binary or opening book only shows up after fastchess has
+# started, wasting the run, so check everything up front. An anchor on the smoke-test openings is
+# not a measurement, so there is no fallback suite here.
+for BIN in "$SF" "$ENGINE" "$REPO/tools/fastchess-src/fastchess"; do
+    [ -x "$BIN" ] || { echo "not found or not executable: $BIN (fastchess: run tools/setup_fastchess.sh)" >&2; exit 1; }
+done
+OPENINGS="$REPO/tools/openings/8moves_v3.pgn"
+[ -f "$OPENINGS" ] || { echo "missing opening book $OPENINGS: run tools/fetch_openings.sh" >&2; exit 1; }
+printf 'uci\nquit\n' | timeout 10 "$SF" 2>/dev/null | grep -q '^uciok' \
+    || { echo "$SF did not answer 'uci' with 'uciok' (wrong file or wrong architecture?)" >&2; exit 1; }
 GAMES=${GAMES:-150}; CONCURRENCY=${CONCURRENCY:-20}
 mkdir -p "$OUT"
 for L in $LEVELS; do

@@ -11,6 +11,14 @@ set -euo pipefail
 SF=${1:?stockfish binary}; ENGINE=${2:?engine binary}; OUT=${3:?output dir}; shift 3
 RATIOS=${*:-8 16 32}
 REPO=$(cd "$(dirname "$0")/.." && pwd)
+# Preflight (as in sprt.sh): check the binaries and the opening book before starting.
+for BIN in "$SF" "$ENGINE" "$REPO/tools/fastchess-src/fastchess"; do
+    [ -x "$BIN" ] || { echo "not found or not executable: $BIN (fastchess: run tools/setup_fastchess.sh)" >&2; exit 1; }
+done
+OPENINGS="$REPO/tools/openings/8moves_v3.pgn"
+[ -f "$OPENINGS" ] || { echo "missing opening book $OPENINGS: run tools/fetch_openings.sh" >&2; exit 1; }
+printf 'uci\nquit\n' | timeout 10 "$SF" 2>/dev/null | grep -q '^uciok' \
+    || { echo "$SF did not answer 'uci' with 'uciok' (wrong file or wrong architecture?)" >&2; exit 1; }
 GAMES=${GAMES:-300}; CONCURRENCY=${CONCURRENCY:-20}; BASE=${BASE:-20}
 mkdir -p "$OUT"
 for R in $RATIOS; do
