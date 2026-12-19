@@ -952,24 +952,26 @@ bool Board::givesCheck(const Move& m) const {
 MoveList Board::legalMoves(Color color) const { return filterLegal(pseudoLegalMoves(color, false), color); }
 
 MoveList Board::filterLegal(const MoveList& pseudo, Color color) const {
-    // Logically const (this queries, never mutates, the position from the
-    // caller's perspective), but avoiding a per-candidate Board copy means
-    // using make/unmake in place instead: each candidate is applied,
-    // checked, and reversed before the next one, so *this is bit-for-bit
-    // unchanged by the time this returns. const_cast is sound here only
-    // because no Board in this codebase is ever declared with genuine const
-    // storage (every "const Board" in the codebase is a const *reference*
-    // to a non-const object) -- transiently mutating an object that was
-    // actually declared const would be undefined behavior even though the
-    // value is restored before anyone observes it.
+    // Logically const: the filter queries the position and never changes it
+    // from the caller's perspective. It does need to apply each candidate,
+    // test it, and reverse it -- make/unmake in place, since a per-candidate
+    // copy would be dearer -- which a const method cannot do to *this
+    // directly. Rather than const_cast (unsound the moment a Board is ever
+    // declared with genuine const storage, however briefly the value is
+    // restored), the loop runs on a local copy: one Board copy per
+    // legalMoves() call, not per candidate. That is cheap here because
+    // legalMoves() is never called per search node (only at the root, in
+    // status()/findLegalMove(), and by the GUI/UCI/PGN/perft code), and a
+    // Board copy is trivial: POD members plus only the NNUE stack slots in
+    // use.
     //
-    // Uses the LIGHTWEIGHT make/unmake (piece placement + king tracking
-    // only), not the full makeMove/unmakeMove: this loop never reads
-    // hashKey()/rawEval()/castling rights/en-passant target for any
+    // Uses the LIGHTWEIGHT make/unmake on the copy (piece placement + king
+    // tracking only), not the full makeMove/unmakeMove: this loop never
+    // reads hashKey()/rawEval()/castling rights/en-passant target for any
     // candidate, only isInCheck() (which itself only reads squares[][] and
     // kingX/kingY), so there's nothing to gain from updating the rest --
     // only cost.
-    Board& self = const_cast<Board&>(*this);
+    Board self = *this;
 
     // Most pseudo-legal moves cannot be illegal. With the king not in check,
     // a move by a piece other than the king can only expose it by unblocking
