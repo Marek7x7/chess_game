@@ -1183,10 +1183,9 @@ int lmrReduction(int depth, int moveNumber) {
 //
 // Mutates `board` in place via make/unmake instead of copying it per move.
 // If checkTime() throws TimeUp mid-recursion, the unwind skips the pending
-// unmakeMove() calls on every frame between here and searchRootFull's catch,
-// leaving `board` with unbalanced moves applied. That's safe only because
-// the catch site in searchRootFull never reads `board` again afterward — if
-// that ever changes, this would need a scope-guard around each make/unmake.
+// unmakeMove() calls on every frame between here and searchRootFull's catch;
+// that catch restores a pre-search snapshot of the board, which repairs every
+// skipped unmake at once (see searchWindow) -- no per-node scope guards.
 int quiescence(Board& board, int alpha, int beta, Color color, int ply, SearchContext& ctx) {
     ctx.nodes++;
     checkTime(ctx);
@@ -1405,10 +1404,8 @@ int negamax(Board& board, int depth, int ply, int alpha, int beta, Color color, 
     // can't be trusted to find or avoid a forced mate.
     //
     // If checkTime() throws TimeUp inside the null-move search, the
-    // pending unmakeNullMove() below is skipped -- safe under the same
-    // existing invariant as every other make/unmake in this function: the
-    // unwind only ever stops at searchRootFull's catch, which never reads
-    // `board` again.
+    // pending unmakeNullMove() below is skipped -- repaired by the snapshot
+    // searchWindow's catch restores (the unwind only ever stops there).
     const int kNullMoveMinDepth = spNullMinDepth;
     const int nullMoveReduction = spNullBase + depth / spNullDiv; // deeper nodes can afford to cut deeper
     // Only at a non-PV node whose static eval already reaches beta: where it
@@ -1761,6 +1758,15 @@ RootSearchResult searchRootFull(Board& board, Color aiColor, const std::vector<M
             int bestLocal = INT_MIN;
             bool completedLocal = true;
             ctx.path.resize(rootPathSize); // drop anything a previous TimeUp unwind left behind
+            // A TimeUp thrown deep in the recursion unwinds past every pending
+            // unmakeMove() between here and the catch below (the root move loop
+            // and the negamax/quiescence/ProbCut/null-move pairs it recursed
+            // into), leaving `board` with those moves applied. Restoring a
+            // snapshot here repairs all of them at once -- the unwind only ever
+            // stops at this one catch -- so no per-node scope guards are needed.
+            // Costs one Board copy per window (per depth, plus aspiration
+            // retries), negligible next to the search itself.
+            Board snapshot = board;
             try {
                 bool first = true;
                 for (const Move& m : moves) {
@@ -1792,6 +1798,7 @@ RootSearchResult searchRootFull(Board& board, Color aiColor, const std::vector<M
                 }
             } catch (const TimeUp&) {
                 completedLocal = false;
+                board = std::move(snapshot); // undo every make the unwind skipped
             }
             return {completedLocal, bestLocal, bestMoveLocal};
         };
