@@ -1,12 +1,14 @@
 import os, subprocess, sys, time, glob
 SC = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(SC, '..', '..'))
+# Usage: drive.py [path-to-chess]  (default: build-release/chess, the local convention)
+BIN = sys.argv[1] if len(sys.argv) > 1 else REPO + '/build-release/chess'
 work = os.path.join('/tmp', 'gui_test_run'); os.makedirs(work, exist_ok=True)
 for f in glob.glob(work + '/*'):
     if os.path.isfile(f): os.unlink(f)
 cmdf = os.path.join(work, 'cmd')
 env = dict(os.environ, SDL_VIDEODRIVER='offscreen', SDL_RENDER_DRIVER='software', LD_PRELOAD=SC + '/shim.so', SHIM_CMD=cmdf)
-p = subprocess.Popen([REPO + '/build-release/chess'], cwd=work, env=env, stdout=open(work + '/out.log', 'w'), stderr=subprocess.STDOUT)
+p = subprocess.Popen([BIN], cwd=work, env=env, stdout=open(work + '/out.log', 'w'), stderr=subprocess.STDOUT)
 def send(*lines, wait=0.15):
     with open(cmdf + '.tmp', 'w') as f: f.write('\n'.join(lines) + '\n')
     os.rename(cmdf + '.tmp', cmdf)
@@ -32,6 +34,10 @@ send('key p'); shot('05_saved')
 send('key c')
 send('key v'); shot('06_pasted')
 send('quit'); p.wait(timeout=10)
+saved = glob.glob(work + '/games/*.pgn')
 print('exit', p.returncode)
 print(open(work + '/out.log').read()[:500])
-print(glob.glob(work + '/games/*'))
+print(saved)
+# The screenshots are not asserted (they need a human to read), but the session must end cleanly and
+# the PGN save ('key p') must have written a file.
+sys.exit(0 if p.returncode == 0 and saved else 1)

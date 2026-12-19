@@ -52,7 +52,6 @@ jobs:
   windows:
     # Cross-compiles the static, portable Windows .exe with llvm-mingw and runs the UCI suite under Wine.
     runs-on: ubuntu-latest
-    continue-on-error: true  # not yet seen running on GitHub
     steps:
       - uses: actions/checkout@v4
       - name: Install cmake and Wine
@@ -75,3 +74,41 @@ jobs:
           chmod +x build/chess-wine
           wine build/chess.exe --version   # creates the Wine prefix, which takes minutes the first time
           python3 tools/uci_conformance.py build/chess-wine
+
+  nnue-off:
+    # The hand-crafted-evaluation fallback (-DCHESS_NNUE=OFF) must keep building and passing the gates
+    # that do not depend on the shipped network. tools/bench_signature.txt is the NNUE build's, so the
+    # signature gate does not apply here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ libsdl2-dev python3
+      - name: Build (no NNUE)
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCHESS_NNUE=OFF -DCHESS_WERROR=OFF &&
+          cmake --build build -j
+      - name: Gates
+        run: |
+          build/chess --perft-suite 5
+          build/chess --verify-eval 4
+          python3 tools/uci_conformance.py build/chess
+
+  gui:
+    # The SDL GUI driven headlessly (offscreen video driver + a render shim, tools/gui_test): a
+    # two-player game to threefold repetition, undo, flip, PGN save, FEN copy/paste. Catches GUI
+    # regressions that crash or hang; drive.py fails if the session does not end cleanly or the PGN
+    # save wrote nothing (the screenshots themselves are not asserted).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ libsdl2-dev python3
+      - name: Build (GUI on)
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCHESS_WERROR=OFF &&
+          cmake --build build -j
+      - name: Build the render shim
+        run: gcc -shared -fPIC -o tools/gui_test/shim.so tools/gui_test/shim.c $(pkg-config --cflags sdl2) -ldl
+      - name: Drive the GUI
+        run: python3 tools/gui_test/drive.py "$PWD/build/chess"
