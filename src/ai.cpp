@@ -1696,8 +1696,10 @@ struct PersistedHeuristics {
     int history[2][8][8][8][8]{};
     uint16_t counter[2][64][64]{};
 };
-std::vector<std::unique_ptr<PersistedHeuristics>> g_persisted;
-uint64_t g_persistedOwner = 0;
+// File-local: nothing outside this translation unit reads them (g_aiDebugLog in ai.hpp is the only
+// intended global), so they get internal linkage rather than polluting the symbol table.
+static std::vector<std::unique_ptr<PersistedHeuristics>> g_persisted;
+static uint64_t g_persistedOwner = 0;
 
 RootSearchResult searchRootFull(Board& board, Color aiColor, const std::vector<Move>& rootMoves, int maxDepth,
                                  std::chrono::steady_clock::time_point deadline, TranspositionTable& tt,
