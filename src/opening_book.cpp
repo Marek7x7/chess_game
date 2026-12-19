@@ -333,7 +333,16 @@ bool buildBookFile(const std::string& linesPath, const std::string& outPath, int
         std::vector<std::string> tok;
         for (std::string w; words >> w;) tok.push_back(w);
         if (tok.size() < 2) continue;
-        const long long count = std::atoll(tok.back().c_str());
+        // The last token is the number of games behind the line. Require plain digits of a length that keeps the
+        // arithmetic below (n * 5 and 40 * n) inside int64: atoll would silently return 0 for a non-number and
+        // saturate at LLONG_MAX on overflow, and a 0 count for every move of a position would divide by zero below.
+        const std::string& cntTok = tok.back();
+        if (cntTok.size() > 17 ||
+            !std::all_of(cntTok.begin(), cntTok.end(), [](char c) { return c >= '0' && c <= '9'; })) {
+            message = "line " + std::to_string(lineNo) + ": bad game count '" + cntTok + "'";
+            return false;
+        }
+        const long long count = std::atoll(cntTok.c_str());
         Board board;
         for (size_t i = 0; i + 1 < tok.size(); i++) {
             const std::string& u = tok[i];
@@ -368,6 +377,7 @@ bool buildBookFile(const std::string& linesPath, const std::string& outPath, int
     for (const auto& [key, moves] : positions) {
         long long top = 0;
         for (const auto& [mk, n] : moves) top = std::max(top, n);
+        if (top <= 0) continue; // every count of this position is 0 (only possible with a minCount <= 0)
         for (const auto& [mk, n] : moves) {
             if (n < minCount || n * 5 < top) continue;
             records.push_back({key, mk.from, mk.to, mk.promotion,
