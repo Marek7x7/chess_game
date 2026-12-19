@@ -7,6 +7,9 @@ build-*/
 out/
 bin/
 
+# Release packaging output (tools/package.sh)
+dist/
+
 # Individual CMake files if generated in root by accident
 CMakeCache.txt
 CMakeFiles/
@@ -32,6 +35,10 @@ Makefile
 *.a
 *.lib
 *.pgn
+# ... except the fixtures that are tracked on purpose:
+!game1.pgn
+!game2.pgn
+!tools/openings/mini_suite.pgn
 
 # ====================================================================
 # IDE Configurations and OS Metadata
@@ -55,8 +62,17 @@ tools/fastchess-src/
 # SPRT/smoke-test scratch: built comparison binaries, game logs, PGN output.
 .sprt-work/
 
+# Runtime output and state, not part of the repo
+games/
+spsa_state.json
+
 # Local working files, not part of the repo
 /AWAY.md
 /CLAUDE.md
 /Chess NNUE Blueprint.html
 /config.json
+# Personal cheat sheets (marked "never commit" in their headers) and the
+# finished phase-12 session scratchpad:
+/docs/COMMANDS.md
+/docs/DATA_WORKFLOW.md
+/PHASE12_WORKFLOW.md
